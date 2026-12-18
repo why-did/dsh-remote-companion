@@ -1,0 +1,131 @@
+import {localOrigin} from '../local-origin.js'
+import {matchingRequest, validCode} from './pairing-policy.js'
+
+export function createPanel(require, hostname) {
+    const {createElement: h, useState, useEffect} = require('react')
+    const en = {
+      title: 'Remote Companion', local: 'Pair a browser on this Mac',
+      open: 'Open this address in your browser on this Mac:', mobile:'Pair a phone over HTTPS',
+      phone:'On your phone, open this private address in Safari or Chrome:', mac:'This Mac', devices:'Phone',
+      next: 'Choose “Request to pair” in the browser. Keep that tab open and enter its eight-character code here.',
+      warning: 'This grants full owner access to all sessions and tools. Only enter a code from your own browser. Never use a code someone sends you.',
+      label: 'Pairing code', allow: 'Approve browser', busy: 'Checking…',
+      format: 'Use 8 letters or digits. Codes never include I, O, 0 or 1.',
+      missing: 'No matching request. Check the device, code and address, or request a new code.',
+      failed: 'Could not confirm pairing. Check the browser before retrying.',
+      approved: 'Approved. Return to your browser to finish signing in.',
+      unavailable: 'This request is no longer available. Request a new code in your browser.',
+      loading:'Reading the local browser address…', retry:'Retry',
+      attempt:'Attempt', deniedAccess:'DSH refused access to the pairing service.',
+      invalid:'DSH did not advertise a local IPv4 browser address. Pairing is disabled.',
+      denied: 'The request was denied.', offline: 'Could not reach the DSH pairing service.'
+    }
+    const zh = {
+      title:'远程助手',local:'配对本机浏览器',open:'在本机浏览器打开以下地址：',mobile:'通过 HTTPS 配对手机',phone:'在手机上，在浏览器中打开以下私有地址：',mac:'本机',devices:'手机',
+      next:'在浏览器中选择“请求配对”，保持标签页打开，在此输入八位配对码。',
+      warning:'配对将授予所有会话和工具的所有者权限。仅使用自己浏览器中的配对码，不要输入他人提供的代码。',
+      label:'配对码',allow:'批准浏览器',busy:'检查中…',missing:'没有匹配的请求，请检查设备、地址及配对码或重新请求。',
+      format:'请输入 8 位字母或数字，不含 I、O、0 或 1。',
+      failed:'无法确认配对，请先查看浏览器再重试。',approved:'已批准，请返回浏览器完成登录。',
+      loading:'正在读取本机浏览器地址…', retry:'重试', invalid:'DSH 未提供本机 IPv4 浏览器地址，配对已禁用。',
+      attempt:'尝试次数', deniedAccess:'DSH 拒绝访问配对服务。',
+      unavailable:'请求已失效，请重新请求。',denied:'请求已被拒绝。',offline:'无法连接 DSH 配对服务。'
+    }
+    async function deployment(getRemote, signal) {
+      try {
+        const result = await Promise.race([
+          getRemote().status(null),
+          new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once:true}))
+        ])
+        if (!result.ok) return {issue:'deniedAccess', tag: String(result.error?.code || 'unknown').replace(/[^a-z-]/gi,'-').slice(0,50)}
+        const address = localOrigin(result.value.url)
+        return address ? {address,tag:'local'} : {issue:'invalid',tag:'invalid'}
+      } catch (e) { return {issue:'offline',tag:e instanceof TypeError?'type-error':signal.aborted?'timeout':'exception'} }
+    }
+    const control = {font:'inherit', color:'inherit', background:'transparent', padding:'8px 12px',WebkitAppRegion:'no-drag',pointerEvents:'auto',
+      border:'1px solid color-mix(in srgb, currentColor 32%, transparent)', borderRadius:8}
+    function Panel({t, getRemote}) {
+      const [mobile, setMobile] = useState(Boolean(hostname))
+      const [input, setInput] = useState('')
+      const [status, setStatus] = useState('')
+      const [pending] = useState(() => ({current:null}))
+      useEffect(() => () => pending.current?.abort(), [])
+      const [origin, setOrigin] = useState(null)
+      const [issue, setIssue] = useState('loading')
+      const [attempt, retry] = useState(0)
+      useEffect(() => {
+        const controller = new AbortController()
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+        async function load() {
+          setIssue('loading')
+          const result = await deployment(getRemote, signal)
+          if (controller.signal.aborted) return
+          if (result.address) setOrigin(result.address)
+          else setIssue(result.issue)
+        }
+        load()
+        return () => controller.abort()
+      }, [attempt, getRemote])
+      const code = input.toUpperCase().replace(/[\s-]/g, '')
+      const valid = validCode(code)
+      const ready = valid && status !== 'busy'
+      async function approve(event) {
+        event.preventDefault()
+        if (!ready || pending.current) return
+        const controller = new AbortController()
+        pending.current = controller
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
+        setStatus('busy')
+        let outcome = 'failed'
+        try {
+          const remote = getRemote()
+          if (!remote) { outcome = 'offline'; return }
+          const list = await remote.pairingRequests(signal)
+          if (!list.ok) return
+          const id = matchingRequest(list.value.requests, {code, origin, mobile, hostname})
+          if (!id) { outcome = 'missing'; return }
+          signal.throwIfAborted()
+          const decision = await remote.decidePairing(id, 'allow', signal)
+          if (decision.ok) outcome = decision.value
+        } catch { /* Never retry an uncertain approval. */ }
+        finally {
+          pending.current = null
+          if (!controller.signal.aborted) {
+            setStatus(outcome)
+            if (outcome !== 'missing') setInput('')
+          }
+        }
+      }
+      if (!origin) return h('div',null,h('p',{role:'status'},t(issue),' · ',t('attempt'),' ',attempt+1),
+        h('button',{type:'button',disabled:issue==='loading',style:{...control,border:'1px solid currentColor',cursor:'pointer'},onClick:()=>{setIssue('loading');retry(n=>n+1)}},t('retry')))
+      return h('section',{style:{display:'grid',gap:14,lineHeight:1.5,maxWidth:600,paddingBlock:12}},
+        h('div',{style:{display:'flex',gap:8}},(hostname?[true,false]:[false]).map(mode=>h('button',{key:String(mode),type:'button','aria-pressed':mobile===mode,disabled:status==='busy',style:{...control,cursor:'pointer',fontWeight:mode===mobile?700:400,border:mode===mobile?'1px solid currentColor':control.border},onClick:()=>{setMobile(mode);setInput('');setStatus('')}},t(mode?'devices':'mac')))),
+        h('strong',{style:{fontSize:'1.15em'}},t(mobile?'mobile':'local')),
+        h('div',null,t(mobile?'phone':'open')),
+        h('code',{style:{...control,userSelect:'all',fontFamily:'monospace',overflowWrap:'anywhere'}},mobile?'https://'+hostname:origin),
+        h('div',null,t('next')),h('strong',null,t('warning')),
+        h('form',{onSubmit:approve,style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'end'}},
+          h('label',{style:{display:'grid',gap:5}},t('label'),h('input',{value:input,autoComplete:'off',spellCheck:false,
+            disabled:status==='busy',maxLength:16,style:{...control,width:'14ch',letterSpacing:'0.1em',textTransform:'uppercase'},
+            onChange:e=>{setInput(e.target.value);setStatus('')}})),
+          h('button',{type:'submit',disabled:!ready,style:{...control,fontWeight:600,background:ready?'color-mix(in srgb, currentColor 10%, transparent)':'transparent',cursor:ready?'pointer':'default',opacity:ready?1:0.55}},t('allow'))),
+        h('div',{role:'status'},status ? t(status) : input && !valid ? t('format') : ''))
+    }
+    return {inject:['slots','locale','remote'],apply(ctx) {
+      if (!('dshDesktop' in globalThis)) return
+      ctx.effect(()=>ctx.locale.register('desktopPairing',{en,zh}), 'Desktop pairing labels')
+      const translate = ctx.locale.bind('desktopPairing')
+      const t = key => translate(key) || en[key]
+      ctx.inject(['remote.remoteConnection'], scope => {
+        // Keep the translator and service out of the slot's runtime props.
+        const getRemote = () => scope.get('remote.remoteConnection')
+        function DesktopPairingSection() {
+          return h('div',{style:{width:'100%',overflowY:'auto',padding:16}},
+            h('h2',null,t('title')),h(Panel,{t,getRemote}))
+        }
+        scope.slots.inject('settings.section',()=>scope.slots.register({
+          name:'settings.section',id:'remote-companion',order:25,label:()=>t('title')
+        },DesktopPairingSection))
+      })
+    }}
+}
