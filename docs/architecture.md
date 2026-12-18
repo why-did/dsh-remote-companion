@@ -33,7 +33,15 @@ DSH normally groups logins by listener protocol and port. For a configured hostn
 
 ## Notifications
 
-Delivery uses the current HTTPS origin and only explicitly enrolled subscriptions. The worker receives a generic event category. A replacement enrollment has a fresh identifier so a delayed provider rejection cannot delete it. Disabling remote access stops future sends. Signing out is independent of push enrollment. The explicit all-device cleanup applies across stored origins.
+Delivery uses the current HTTPS origin and only explicitly enrolled subscriptions. A replacement enrollment has a fresh identifier so a delayed provider rejection cannot delete it. Signing out leaves push enrollment intact. The explicit all-device cleanup applies across stored origins.
+
+In alpha.6, each browser can choose categories and a quiet period in its saved time zone. By default all four categories are enabled and quiet hours are off. Approvals and questions can bypass quiet hours only when their categories are enabled. **Send test** bypasses these preferences and stays out of history. DSH stores preferences with the subscription. Use **Refresh** to reload recent events and settings.
+
+The host keeps up to 50 recent events per enrollment in memory, including muted events. Entries expire after 24 hours. Clearing entries invalidates their links. Removing or replacing an enrollment clears its history. Disabling remote access or restarting Desktop clears all recent events.
+
+A push contains a generic category and a random reference unique to that enrollment. The worker opens or focuses the root page. It stores the latest tapped reference and time in browser IndexedDB for use across startup and sign-in. The app consumes the record once and ignores it after five minutes. Without browser storage an open window can still handle the tap directly. A cold launch then opens DSH without a destination.
+
+Resolving an alert requires a signed-in owner on the active origin and the matching push subscription. The client checks the session against DSH's current lists before opening it. Deleted and archived sessions have no fallback destination. DSH controls pending requests and all decisions. If the exact request cannot be confirmed, the client warns the user to check the conversation.
 
 ## Distribution
 
@@ -43,4 +51,4 @@ A linked local directory needs its own production dependencies. For offline deve
 
 ## Integration coverage
 
-A clean Desktop profile loaded the alpha tarball with remote access off. With Custom HTTPS and a separately managed private Tailscale route, an iPhone paired and received a test push. The built-in Tailscale setup, sign-out after a Desktop restart, automatic event alerts and Android delivery still need real-device checks with this build.
+A clean Desktop profile loaded an earlier alpha with remote access off. With Custom HTTPS and a separately managed private Tailscale route, an iPhone paired and received a test push. The alpha.6 notification changes have automated coverage and still need real-device checks on iOS and Android.

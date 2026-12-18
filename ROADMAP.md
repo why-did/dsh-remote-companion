@@ -2,7 +2,7 @@
 
 Make it easy to leave the Mac running, see which agents need attention, and respond from a phone. Keep the existing DSH Desktop sessions and permissions as the source of truth. The mobile interface should work well on iPhone and Android without requiring a native app.
 
-**Build first:** deep-linked notifications, then a mobile agent dashboard with a unified approval inbox. The version labels below are proposed milestones, not release commitments.
+The local alpha.6 preview combines notification links, per-browser alert preferences and recent activity. The next step is to verify these on real phones before building a mobile agent dashboard and unified approval inbox. The milestones below are proposals.
 
 ## Previously tested three-plugin prototype
 
@@ -15,14 +15,16 @@ Make it easy to leave the Mac running, see which agents need attention, and resp
 
 **Goal:** Tap an alert and land where action is needed, even when the mobile app was closed.
 
-- [ ] Deep-link completion and failure alerts to the originating session and workspace.
-- [ ] Open the exact pending approval or question. If already resolved, show its status rather than offering a stale action.
-- [ ] Support both an existing app window and a cold launch. After sign-in, resume the intended destination only if the user still has access.
+- [x] Open the originating conversation from completion and failure alerts.
+- [x] Check pending requests against DSH and flag resolved or unconfirmed requests.
+- [x] Handle an existing app window and a cold launch. Check access after sign-in.
+- [ ] Verify navigation and request visibility on real phones, including across workspaces.
 - [ ] Keep generic lock-screen text as the default. Offer opt-in session title previews per device.
-- [ ] Let each device choose event categories and mute individual sessions.
-- [ ] Add quiet hours with a time zone and an optional exception for requests that need a response.
+- [x] Let each browser choose event categories.
+- [ ] Mute individual sessions.
+- [x] Add quiet hours with a time zone and an optional exception for requests that need a response.
 - [ ] Group repeated alerts and suppress duplicates, including requests resolved before delivery.
-- [ ] Add notification history with unread indicators, clear controls and a retention limit.
+- [x] Add notification history with unread indicators, clear controls and a retention limit.
 
 **Acceptance check:** With two sessions running, tap an alert from each while the app is open, backgrounded and closed. Verify that each opens the correct session on iOS and Android. Try an expired login, a deleted session and a request answered on another device. No tap should authorize an operation.
 

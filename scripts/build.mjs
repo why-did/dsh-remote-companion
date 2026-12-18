@@ -31,7 +31,7 @@ await build({...shared,entryPoints:['src/host/index.ts'],platform:'node',format:
 const qrLicense=await readFile(new URL('../LICENSE',import.meta.resolve('uqr')),'utf8')
 await build({...shared,entryPoints:['src/client/index.ts'],platform:'browser',format:'iife',outfile:join(out,'client.js'),
   banner:{js:'/*! uqr\n'+qrLicense.trim()+'\n*/'}})
-await copyFile(join(root,'src/worker/worker.js'),join(out,'worker/worker.js'))
+await build({...shared,entryPoints:['src/worker/worker.js'],platform:'browser',format:'iife',outfile:join(out,'worker/worker.js')})
 for (const path of ['LICENSE','README.md','locale/en.json','locale/zh.json','icon.svg']) await copyFile(join(root,path),join(out,path))
 await writeFile(join(out,'cordis.patch.yml'),patch)
 const {name,version,description,license,engines,dependencies}=pkg

@@ -97,7 +97,9 @@ test('broadcast is scoped to the active origin and never forwards session data',
     async(_,body,options)=>sent.push([JSON.parse(body),options.vapidDetails.subject]))
   f.emit()
   await tick()
-  assert.deepEqual(sent,[[{kind:'finished'},'https://demo.example.ts.net']])
+  const ref=sent[0][0].ref
+  assert.match(ref,/^[0-9a-f-]{36}$/)
+  assert.deepEqual(sent,[[{kind:'finished',ref},'https://demo.example.ts.net']])
   f.stop()
 })
 
