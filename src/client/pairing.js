@@ -9,7 +9,7 @@ export function createPanel(require) {
     const en = {
       title: 'Remote Companion', local: 'Pair a browser on this Mac',
       open: 'Open this address in your browser on this Mac:', mobile:'Pair a phone over HTTPS',
-      phone:'On your phone, open this private address in Safari or Chrome:', mac:'This Mac', devices:'Phone',
+      phone:'On your phone, open this private address in Safari or Chrome:', mac:'This Mac', back:'Back to mobile access',
       next: 'Choose “Request to pair” in the browser. Keep that tab open and enter its eight-character code here.',
       warning: 'This grants full owner access to all sessions and tools. Only enter a code from your own browser. Never use a code someone sends you.',
       label: 'Pairing code', allow: 'Approve browser', busy: 'Checking…',
@@ -24,7 +24,7 @@ export function createPanel(require) {
       denied: 'The request was denied.', offline: 'Could not reach the DSH pairing service.'
     }
     const zh = {
-      title:'远程助手',local:'配对本机浏览器',open:'在本机浏览器打开以下地址：',mobile:'通过 HTTPS 配对手机',phone:'在手机上，在浏览器中打开以下私有地址：',mac:'本机',devices:'手机',
+      title:'远程助手',local:'配对本机浏览器',open:'在本机浏览器打开以下地址：',mobile:'通过 HTTPS 配对手机',phone:'在手机上，在浏览器中打开以下私有地址：',mac:'本机',back:'返回移动访问',
       next:'在浏览器中选择“请求配对”，保持标签页打开，在此输入八位配对码。',
       warning:'配对将授予所有会话和工具的所有者权限。仅使用自己浏览器中的配对码，不要输入他人提供的代码。',
       label:'配对码',allow:'批准浏览器',busy:'检查中…',missing:'没有匹配的请求，请检查设备、地址及配对码或重新请求。',
@@ -55,7 +55,8 @@ export function createPanel(require) {
       const [saving,setSaving] = useState(false)
       const hostname=current?.enabled && ['custom','started'].includes(current.phase)?current.hostname:null
       const [revoking, setRevoking] = useState(false)
-      const mobile = view==='devices'
+      const mobile = view==='pairPhone'
+      const activeTab = mobile ? 'access' : view
       const [input, setInput] = useState('')
       const [status, setStatus] = useState('')
       const [pending] = useState(() => ({current:null}))
@@ -111,15 +112,24 @@ export function createPanel(require) {
           }
         }
       }
+      function navigate(next) {
+        setView(next)
+        setInput('')
+        setStatus('')
+      }
+      const locked = status==='busy'||revoking||saving
       const navigation = h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-        (hostname?['access','devices','mac','paired']:['access','mac','paired']).map(mode=>h('button',{
-          key:mode,type:'button','aria-pressed':view===mode,disabled:status==='busy'||revoking||saving,
-          style:{...control,cursor:'pointer',fontWeight:view===mode?700:400,
-            border:view===mode?'1px solid currentColor':control.border},
-          onClick:()=>{setView(mode);setInput('');setStatus('')}
+        ['access','mac','paired'].map(mode=>h('button',{
+          key:mode,type:'button','aria-pressed':activeTab===mode,disabled:locked,
+          style:{...control,cursor:'pointer',fontWeight:activeTab===mode?700:400,
+            border:activeTab===mode?'1px solid currentColor':control.border},
+          onClick:()=>navigate(mode)
         },mode==='paired'?deviceText(mode):mode==='access'?accessText(mode):t(mode))))
-      const section = (...children)=>h('section',{style:{display:'grid',gap:14,lineHeight:1.5,maxWidth:600,paddingBlock:12}},navigation,...children)
-      if (view==='access') return section(h(Access,{t:accessText,current,setCurrent,setSaving,onPair:()=>setView('devices')}))
+      const back = mobile && h('button',{type:'button',disabled:locked,onClick:()=>navigate('access'),
+        style:{...control,justifySelf:'start',border:'none',padding:0,cursor:'pointer'}},
+        h('span',{'aria-hidden':true},'← '),t('back'))
+      const section = (...children)=>h('section',{style:{display:'grid',gap:14,lineHeight:1.5,maxWidth:600,paddingBlock:12}},navigation,back,...children)
+      if (view==='access') return section(h(Access,{t:accessText,current,setCurrent,setSaving,onPair:()=>navigate('pairPhone')}))
       if (view==='paired') return section(useResource && useRemoteAccess
         ? h(Devices,{t:deviceText,getHub,useResource,useRemoteAccess,setRevoking})
         : h('p',{role:'status'},deviceText('unavailable')))

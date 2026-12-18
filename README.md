@@ -11,7 +11,7 @@ An iPhone paired with a clean Desktop profile and received a test notification u
 Use a trusted release archive or a verified npm version. A source checkout is a development project. It needs a build before DSH can load it.
 
 1. Open **Plugins → Add plugin → Install a third-party plugin** in DSH Desktop.
-2. Enter the absolute path to a verified package tarball, or, once published, the exact package name and version such as `dsh-remote-companion@0.1.0-alpha.1`. Check the source and version, then install and enable it.
+2. Enter the absolute path to a verified package tarball, or, once published, the exact package name and version such as `dsh-remote-companion@0.1.0-alpha.2`. Check the source and version, then install and enable it.
 3. Open **Settings → Remote Companion**. If Desktop requests a restart, reopen it before continuing.
 
 **Before upgrading**, turn off unwanted push subscriptions and revoke old browser logins while the previous installation still manages them. Remove earlier companion plugins that share the same routes. Installing the bundle may reconnect Desktop. If you have customized the DSH `connection` or `remote-connection` rows, check the [configuration notes](https://github.com/why-did/dsh-remote-companion/blob/main/docs/architecture.md) first.
@@ -20,7 +20,7 @@ Use a trusted release archive or a verified npm version. A source checkout is a 
 
 1. Install Tailscale on the Mac and phone, connect both to the same private network and enable MagicDNS and HTTPS for that network. Keep the Mac awake.
 2. In **Remote Companion → Mobile access**, choose **Tailscale → Detect Tailscale**. Check that the address is your Mac's. Select **Enable remote access**. Desktop may reconnect while applying the change. Existing Serve routes are left alone.
-3. Choose **Pair a phone**. Open the displayed HTTPS address on the phone. Request pairing and keep that tab open.
+3. Under **Mobile access**, choose **Pair a phone**. Open the displayed HTTPS address on the phone. Request pairing and keep that page open.
 4. Enter the code from your phone in Desktop and choose **Approve browser**. Never share the code or use one sent to you.
 5. On the phone, open **Settings → Mobile notifications**. Choose **Enable on this device**, allow notifications and use **Send test**. Check that the alert reaches the device.
 
