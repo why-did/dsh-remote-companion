@@ -11,6 +11,15 @@ export function configuration(transport='off', hostname) {
 }
 
 export function patch(config) {
-  const trust=config.hostname ? `- id: connection\n  config:\n    trustedHosts: !!js "['${config.hostname}', ...ctx.webStartup.trustedHosts]"\n` : ''
-  return trust + '- insert:\n    - id: remote-companion\n      name: dsh-remote-companion\n'
+  const insert='- insert:\n    - id: remote-companion\n      name: dsh-remote-companion\n'
+  if (!config.hostname) return insert
+  // Remote Connection otherwise ties logout to Desktop's changing listener port.
+  return `- id: connection
+  config:
+    trustedHosts: !!js "['${config.hostname}', ...ctx.webStartup.trustedHosts]"
+- id: remote-connection
+  name: '@deepseek-ai/dsh-client-remote-connection'
+  config:
+    logoutRealm: 'dsh-remote-companion:${config.hostname}'
+` + insert
 }

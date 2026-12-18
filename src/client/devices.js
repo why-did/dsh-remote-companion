@@ -14,7 +14,8 @@ export const deviceLocales={
     impact:'This signs out the associated browser sessions. You’ll need to sign in again. Manage push notifications separately.',
     revoked:'Signed out. Reopen DSH on the device to pair again.',
     changed:'The device list changed. Check the device before trying again.',
-    unsupported:'DSH cannot revoke this sign-in remotely.',
+    unmanaged:'DSH found no sign-in it can manage for this device. The device may still have access.',
+    unsupported:'The sign-in provider does not support remote sign-out.',
     rejected:'DSH declined the request. Check the current device status.',
     partial:'Some sessions may still have access. Check the device before retrying.',
     failed:'DSH could not sign out this device.',
@@ -31,7 +32,9 @@ export const deviceLocales={
     revoke:'撤销配对', confirm:'确认撤销', cancel:'取消', revoking:'正在退出登录…',
     impact:'相关浏览器会话将退出登录，需要重新登录才能访问。推送通知需要单独关闭。',
     revoked:'已退出登录。请在设备上重新打开 DSH 以再次配对。',
-    changed:'设备列表已变更。请检查设备后重试。', unsupported:'DSH 无法远程撤销此登录。',
+    changed:'设备列表已变更。请检查设备后重试。',
+    unmanaged:'DSH 未找到可管理的登录记录。此设备可能仍有访问权限。',
+    unsupported:'此登录方式不支持远程退出。',
     rejected:'DSH 拒绝了请求。请检查设备状态。', partial:'部分会话可能仍有访问权限。重试前请检查设备。',
     failed:'DSH 无法让此设备退出登录。', unconfirmed:'无法确认退出登录的结果。重试前请检查设备。'
   }

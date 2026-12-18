@@ -6,7 +6,8 @@ import {configuration,patch} from './config.mjs'
 import {runtimeLock} from './runtime-lock.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
-const [transport,hostname,output]=process.argv.slice(2)
+const [transport,hostname,output,...extra]=process.argv.slice(2)
+if (extra.length) throw Error('Unexpected build arguments')
 const config=configuration(transport,hostname)
 let out=resolve(root,output || 'dist')
 if (config.hostname) {

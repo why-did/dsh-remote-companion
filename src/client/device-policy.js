@@ -46,7 +46,8 @@ export async function revokeDevice(hub, confirmedKey, signal) {
     const {status,deviceId,issuers,reason}=result.value
     if (status==='rejected') {
       if (reason==='not-found') return 'changed'
-      if (reason==='unsupported' || reason==='no-known-issuer') return 'unsupported'
+      if (reason==='no-known-issuer') return 'unmanaged'
+      if (reason==='unsupported') return 'unsupported'
       return 'rejected'
     }
     if (deviceId!==target.id) return 'unconfirmed'

@@ -62,7 +62,7 @@ test('only matching completed outcomes count as success and ambiguous results ar
   for (const [result,expected] of [
     [ok({status:'completed',deviceId:'other'}),'unconfirmed'],
     [ok({status:'rejected',reason:'unsupported'}),'unsupported'],
-    [ok({status:'rejected',reason:'no-known-issuer'}),'unsupported'],
+    [ok({status:'rejected',reason:'no-known-issuer'}),'unmanaged'],
     [ok({status:'rejected',reason:'not-found'}),'changed'],
     [ok({status:'rejected',reason:'in-progress'}),'rejected'],
     [ok({status:'failed',deviceId:'mobile',issuers:[{state:'partial'}]}),'partial'],

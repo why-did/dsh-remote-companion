@@ -34,7 +34,7 @@ If DSH cannot identify Desktop or does not grant sign-out access, the list stays
 
 To sign out a device, choose **Revoke pairing**, check its name and select **Confirm revocation**. This requests sign-out for the sessions DSH associates with that device. Reopen the clean DSH address on the device to test pairing again. To stop push alerts as well, turn them off under **Mobile notifications** on the device before signing out.
 
-On DSH 0.3.0-rc.4, a browser may stay signed in after Desktop restarts on a different port, even if DSH can no longer revoke that sign-in. If revocation fails or the device disappears from the list, assume the browser still has access until you verify that it must pair again.
+Tailscale and custom HTTPS builds use the private hostname to [keep sign-out working across Desktop port changes](docs/architecture.md#sign-out-across-desktop-restarts) for new pairings. Before upgrading from an older build or changing the hostname, revoke existing pairings while the original installation can still manage them. If revocation fails or a device disappears from the list, assume it still has access until you verify that it must pair again.
 
 **A paired browser has full owner access.** Review [security notes](SECURITY.md) before testing. See [architecture](docs/architecture.md) for build modes and [the roadmap](ROADMAP.md) for planned features. Runtime configuration and onboarding are still in development.
 
