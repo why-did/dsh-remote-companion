@@ -1,8 +1,10 @@
+import {createDevices,deviceLocales} from './devices.js'
 import {localOrigin} from '../local-origin.js'
 import {matchingRequest, validCode} from './pairing-policy.js'
 
 export function createPanel(require, hostname) {
-    const {createElement: h, useState, useEffect} = require('react')
+    const React = require('react')
+    const {createElement: h, useState, useEffect} = React
     const en = {
       title: 'Remote Companion', local: 'Pair a browser on this Mac',
       open: 'Open this address in your browser on this Mac:', mobile:'Pair a phone over HTTPS',
@@ -44,8 +46,11 @@ export function createPanel(require, hostname) {
     }
     const control = {font:'inherit', color:'inherit', background:'transparent', padding:'8px 12px',WebkitAppRegion:'no-drag',pointerEvents:'auto',
       border:'1px solid color-mix(in srgb, currentColor 32%, transparent)', borderRadius:8}
-    function Panel({t, getRemote}) {
-      const [mobile, setMobile] = useState(Boolean(hostname))
+    const Devices = createDevices(React,control)
+    function Panel({t, getRemote, getHub, deviceText, useResource, useRemoteAccess}) {
+      const [view, setView] = useState(hostname?'devices':'mac')
+      const [revoking, setRevoking] = useState(false)
+      const mobile = view==='devices'
       const [input, setInput] = useState('')
       const [status, setStatus] = useState('')
       const [pending] = useState(() => ({current:null}))
@@ -96,10 +101,20 @@ export function createPanel(require, hostname) {
           }
         }
       }
-      if (!origin) return h('div',null,h('p',{role:'status'},t(issue),' · ',t('attempt'),' ',attempt+1),
-        h('button',{type:'button',disabled:issue==='loading',style:{...control,border:'1px solid currentColor',cursor:'pointer'},onClick:()=>{setIssue('loading');retry(n=>n+1)}},t('retry')))
-      return h('section',{style:{display:'grid',gap:14,lineHeight:1.5,maxWidth:600,paddingBlock:12}},
-        h('div',{style:{display:'flex',gap:8}},(hostname?[true,false]:[false]).map(mode=>h('button',{key:String(mode),type:'button','aria-pressed':mobile===mode,disabled:status==='busy',style:{...control,cursor:'pointer',fontWeight:mode===mobile?700:400,border:mode===mobile?'1px solid currentColor':control.border},onClick:()=>{setMobile(mode);setInput('');setStatus('')}},t(mode?'devices':'mac')))),
+      const navigation = h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
+        (hostname?['devices','mac','paired']:['mac','paired']).map(mode=>h('button',{
+          key:mode,type:'button','aria-pressed':view===mode,disabled:status==='busy'||revoking,
+          style:{...control,cursor:'pointer',fontWeight:view===mode?700:400,
+            border:view===mode?'1px solid currentColor':control.border},
+          onClick:()=>{setView(mode);setInput('');setStatus('')}
+        },mode==='paired'?deviceText(mode):t(mode))))
+      const section = (...children)=>h('section',{style:{display:'grid',gap:14,lineHeight:1.5,maxWidth:600,paddingBlock:12}},navigation,...children)
+      if (view==='paired') return section(useResource && useRemoteAccess
+        ? h(Devices,{t:deviceText,getHub,useResource,useRemoteAccess,setRevoking})
+        : h('p',{role:'status'},deviceText('unavailable')))
+      if (!origin) return section(h('p',{role:'status'},t(issue),' · ',t('attempt'),' ',attempt+1),
+        h('button',{type:'button',disabled:issue==='loading',style:{...control,cursor:'pointer'},onClick:()=>{setIssue('loading');retry(n=>n+1)}},t('retry')))
+      return section(
         h('strong',{style:{fontSize:'1.15em'}},t(mobile?'mobile':'local')),
         h('div',null,t(mobile?'phone':'open')),
         h('code',{style:{...control,userSelect:'all',fontFamily:'monospace',overflowWrap:'anywhere'}},mobile?'https://'+hostname:origin),
@@ -114,14 +129,17 @@ export function createPanel(require, hostname) {
     return {inject:['slots','locale','remote'],apply(ctx) {
       if (!('dshDesktop' in globalThis)) return
       ctx.effect(()=>ctx.locale.register('desktopPairing',{en,zh}), 'Desktop pairing labels')
+      ctx.effect(()=>ctx.locale.register('companionDevices',deviceLocales), 'Companion device labels')
+      const deviceText = ctx.locale.bind('companionDevices')
       const translate = ctx.locale.bind('desktopPairing')
       const t = key => translate(key) || en[key]
       ctx.inject(['remote.remoteConnection'], scope => {
         // Keep the translator and service out of the slot's runtime props.
         const getRemote = () => scope.get('remote.remoteConnection')
-        function DesktopPairingSection() {
+        const getHub = () => scope.get('remote.deviceHub')
+        function DesktopPairingSection({useResource,useRemoteAccess}) {
           return h('div',{style:{width:'100%',overflowY:'auto',padding:16}},
-            h('h2',null,t('title')),h(Panel,{t,getRemote}))
+            h('h2',null,t('title')),h(Panel,{t,getRemote,getHub,deviceText,useResource,useRemoteAccess}))
         }
         scope.slots.inject('settings.section',()=>scope.slots.register({
           name:'settings.section',id:'remote-companion',order:25,label:()=>t('title')

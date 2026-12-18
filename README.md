@@ -21,10 +21,20 @@ Experimental remote builds need a separate [runtime dependency installation](doc
 
 | Component | Responsibility |
 | --- | --- |
-| Desktop settings | Match a browser's code to one pending DSH pairing request. |
+| Desktop settings | Pair a browser, view known devices and revoke another device's sign-in. |
 | Host | Read the current DSH listener, manage the selected transport and observe session events. |
 | Paired browser | Opt in to notifications, send a test and revoke subscriptions. |
 | Service worker | Display generic alerts and open DSH on tap. |
+
+## Manage paired devices
+
+Open **Settings → Remote Companion → Paired devices** on Desktop. Check the browser or device name, connection state and last sign-in. The list follows DSH's current device directory. After a host restart, a previously paired browser may only appear when it reconnects.
+
+If DSH cannot identify Desktop or does not grant sign-out access, the list stays read-only. Configured builds register the Desktop device when it connects. After updating, you may need to reopen Desktop. The local-only build relies on DSH to supply an identity.
+
+To sign out a device, choose **Revoke pairing**, check its name and select **Confirm revocation**. This requests sign-out for the sessions DSH associates with that device. Reopen the clean DSH address on the device to test pairing again. To stop push alerts as well, turn them off under **Mobile notifications** on the device before signing out.
+
+On DSH 0.3.0-rc.4, a browser may stay signed in after Desktop restarts on a different port, even if DSH can no longer revoke that sign-in. If revocation fails or the device disappears from the list, assume the browser still has access until you verify that it must pair again.
 
 **A paired browser has full owner access.** Review [security notes](SECURITY.md) before testing. See [architecture](docs/architecture.md) for build modes and [the roadmap](ROADMAP.md) for planned features. Runtime configuration and onboarding are still in development.
 

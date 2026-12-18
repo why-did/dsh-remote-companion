@@ -35,3 +35,11 @@ Offline installation requires the npm cache populated by the source checkout's `
 ## Tailscale startup checks
 
 The adapter requires a loopback listener, the configured machine identity, a running backend, an empty Serve configuration and a signed-out DSH pairing page. It rechecks routes and the listener after the login probe. Occupied or unrecognized route state stops startup. A foreground child exit schedules fresh checks after 30 seconds. Disposal cancels pending checks and signals only the child it started. These checks cannot reserve a route atomically or detect every change while the child remains running.
+
+## Desktop device management
+
+The Desktop settings panel subscribes to DSH's Device Hub directory while **Paired devices** is open. It displays the devices DSH currently knows about, which may include browser logins from other sign-in methods. It does not store a device registry or enumerate saved cookies. Last sign-in is the latest login time DSH supplies for a device.
+
+DSH 0.3.0-rc.4 requires an identified caller for device logout. The configured host listens for an admitted Desktop owner during startup and WebSocket upgrades. It checks the server-side Cordis context that created the peer before binding an unbound Desktop peer to Device Hub. This depends on the installed Desktop provider's context layout. No request headers, client flags or submitted identifiers select the local owner. The default no-op host does not register a binding.
+
+The client checks the sign-out grant, excludes the host, caller and pending applicants, and rereads the directory after confirmation. A changed host, caller, target identity or login cancels the action. DSH performs the actual revocation through its credential providers. The client reports partial or unconfirmed results without retrying. Device recognition and end-to-end revocation still require Desktop testing.
