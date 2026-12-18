@@ -1,4 +1,3 @@
-import {config} from '../config.js'
 import {createPanel as pairing} from './pairing.js'
 import {createPanel as notifications} from './notifications.js'
 
@@ -9,6 +8,6 @@ loader.load({
   id: 'dsh-remote-companion',
   factory(resolve) {
     const panel = 'dshDesktop' in globalThis ? pairing : notifications
-    return panel(resolve, config.hostname)
+    return panel(resolve)
   }
 })

@@ -1,8 +1,9 @@
 import {createDevices,deviceLocales} from './devices.js'
+import {createAccess,accessLocales,accessRequest} from './access.js'
 import {localOrigin} from '../local-origin.js'
 import {matchingRequest, validCode} from './pairing-policy.js'
 
-export function createPanel(require, hostname) {
+export function createPanel(require) {
     const React = require('react')
     const {createElement: h, useState, useEffect} = React
     const en = {
@@ -47,8 +48,12 @@ export function createPanel(require, hostname) {
     const control = {font:'inherit', color:'inherit', background:'transparent', padding:'8px 12px',WebkitAppRegion:'no-drag',pointerEvents:'auto',
       border:'1px solid color-mix(in srgb, currentColor 32%, transparent)', borderRadius:8}
     const Devices = createDevices(React,control)
-    function Panel({t, getRemote, getHub, deviceText, useResource, useRemoteAccess}) {
-      const [view, setView] = useState(hostname?'devices':'mac')
+    const Access = createAccess(React,control)
+    function Panel({t, getRemote, getHub, deviceText, accessText, useResource, useRemoteAccess}) {
+      const [view, setView] = useState('access')
+      const [current,setCurrent] = useState(null)
+      const [saving,setSaving] = useState(false)
+      const hostname=current?.enabled && ['custom','started'].includes(current.phase)?current.hostname:null
       const [revoking, setRevoking] = useState(false)
       const mobile = view==='devices'
       const [input, setInput] = useState('')
@@ -85,6 +90,11 @@ export function createPanel(require, hostname) {
         try {
           const remote = getRemote()
           if (!remote) { outcome = 'offline'; return }
+          if (mobile) {
+            const fresh=await accessRequest({action:'status'},signal)
+            if (!fresh.enabled || fresh.revision!==current.revision || fresh.hostname!==hostname ||
+                !['started','custom'].includes(fresh.phase)) { outcome='unavailable'; return }
+          }
           const list = await remote.pairingRequests(signal)
           if (!list.ok) return
           const id = matchingRequest(list.value.requests, {code, origin, mobile, hostname})
@@ -102,13 +112,14 @@ export function createPanel(require, hostname) {
         }
       }
       const navigation = h('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-        (hostname?['devices','mac','paired']:['mac','paired']).map(mode=>h('button',{
-          key:mode,type:'button','aria-pressed':view===mode,disabled:status==='busy'||revoking,
+        (hostname?['access','devices','mac','paired']:['access','mac','paired']).map(mode=>h('button',{
+          key:mode,type:'button','aria-pressed':view===mode,disabled:status==='busy'||revoking||saving,
           style:{...control,cursor:'pointer',fontWeight:view===mode?700:400,
             border:view===mode?'1px solid currentColor':control.border},
           onClick:()=>{setView(mode);setInput('');setStatus('')}
-        },mode==='paired'?deviceText(mode):t(mode))))
+        },mode==='paired'?deviceText(mode):mode==='access'?accessText(mode):t(mode))))
       const section = (...children)=>h('section',{style:{display:'grid',gap:14,lineHeight:1.5,maxWidth:600,paddingBlock:12}},navigation,...children)
+      if (view==='access') return section(h(Access,{t:accessText,current,setCurrent,setSaving,onPair:()=>setView('devices')}))
       if (view==='paired') return section(useResource && useRemoteAccess
         ? h(Devices,{t:deviceText,getHub,useResource,useRemoteAccess,setRevoking})
         : h('p',{role:'status'},deviceText('unavailable')))
@@ -130,6 +141,8 @@ export function createPanel(require, hostname) {
       if (!('dshDesktop' in globalThis)) return
       ctx.effect(()=>ctx.locale.register('desktopPairing',{en,zh}), 'Desktop pairing labels')
       ctx.effect(()=>ctx.locale.register('companionDevices',deviceLocales), 'Companion device labels')
+      ctx.effect(()=>ctx.locale.register('companionAccess',accessLocales), 'Mobile access labels')
+      const accessText=ctx.locale.bind('companionAccess')
       const deviceText = ctx.locale.bind('companionDevices')
       const translate = ctx.locale.bind('desktopPairing')
       const t = key => translate(key) || en[key]
@@ -139,7 +152,7 @@ export function createPanel(require, hostname) {
         const getHub = () => scope.get('remote.deviceHub')
         function DesktopPairingSection({useResource,useRemoteAccess}) {
           return h('div',{style:{width:'100%',overflowY:'auto',padding:16}},
-            h('h2',null,t('title')),h(Panel,{t,getRemote,getHub,deviceText,useResource,useRemoteAccess}))
+            h('h2',null,t('title')),h(Panel,{t,getRemote,getHub,deviceText,accessText,useResource,useRemoteAccess}))
         }
         scope.slots.inject('settings.section',()=>scope.slots.register({
           name:'settings.section',id:'remote-companion',order:25,label:()=>t('title')

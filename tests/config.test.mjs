@@ -1,60 +1,51 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {existsSync,mkdtempSync,rmSync,symlinkSync} from 'node:fs'
-import {tmpdir} from 'node:os'
-import {basename,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {configuration,patch} from '../scripts/config.mjs'
+import {policy,settings,validHost} from '../src/host/settings.js'
+import {patch} from '../scripts/config.mjs'
+import {checkText} from '../scripts/privacy.mjs'
 
-test('configured builds reject a parent symlink into the checkout',t=>{
-  const root=fileURLToPath(new URL('../',import.meta.url))
-  const tmp=mkdtempSync(join(tmpdir(),'companion-test-'))
-  t.after(()=>rmSync(tmp,{recursive:true,force:true}))
-  const link=join(tmp,'checkout')
-  symlinkSync(root,link,'junction')
-  const output=join(link,basename(tmp))
-  const result=spawnSync(process.execPath,[join(root,'scripts/build.mjs'),'custom-https','private.example.org',output],{encoding:'utf8'})
-  assert.equal(result.status,1)
-  assert.match(result.stderr,/outside this repository/)
-  assert.equal(existsSync(output),false)
-})
-
-test('default bundle leaves trusted hosts and remote sign-out unchanged',()=>{
-  assert.equal(configuration().transport,'off')
-  assert.doesNotMatch(patch(configuration()),/trustedHosts|remote-connection|logoutRealm/)
-})
-
-test('remote sign-out uses one stable realm per hostname across Desktop port changes',()=>{
-  for (const [mode,host] of [['tailscale','mac.example.ts.net'],['custom-https','private.example.org']]) {
-    const yaml=patch(configuration(mode,host))
-    assert.ok(yaml.includes(`- id: remote-connection
-  name: '@deepseek-ai/dsh-client-remote-connection'
-  config:
-    logoutRealm: 'dsh-remote-companion:${host}'
-`))
-    assert.equal(yaml.match(/logoutRealm:/g).length,1)
-    assert.doesNotMatch(yaml,/webServer\.port|browserLogout/)
+test('one universal patch preserves startup authorities and never requires Companion for DSH to load',()=>{
+  assert.doesNotMatch(patch,/inject:|https?:|\.ts\.net|webServer\.port|browserLogout/)
+  assert.match(patch,/\.\.\.ctx\.webStartup\.trustedHosts/)
+  assert.equal(patch.match(/ctx.get\('remoteCompanionAccess'\)\?\./g)?.length,2)
+  for (const state of [undefined,{},null,{enabled:true},{enabled:1,transport:'custom-https',hostname:'a.example.org'}]) {
+    assert.deepEqual(policy(state),{hosts:[],logoutRealm:undefined})
+    assert.equal(settings(state).enabled,false)
   }
 })
 
-test('unexpected build arguments are rejected before creating a configured package',t=>{
-  const tmp=mkdtempSync(join(tmpdir(),'companion-test-'))
-  t.after(()=>rmSync(tmp,{recursive:true,force:true}))
-  const build=fileURLToPath(new URL('../scripts/build.mjs',import.meta.url))
-  const output=join(tmp,'package')
-  const result=spawnSync(process.execPath,[build,'custom-https','private.example.org',output,'--unexpected'],{encoding:'utf8'})
-  assert.equal(result.status,1)
-  assert.match(result.stderr,/Unexpected build arguments/)
-  assert.equal(existsSync(output),false)
+test('remote sign-out follows the hostname across restarts and pauses without keeping trust',()=>{
+  for (const [transport,hostname] of [['tailscale','mac.example.ts.net'],['custom-https','private.example.org']]) {
+    const value={transport,hostname,enabled:true}
+    const realm='dsh-remote-companion:'+hostname
+    assert.deepEqual(policy(value),{hosts:[hostname],logoutRealm:realm})
+    assert.deepEqual(policy({...value,enabled:false}),{hosts:[],logoutRealm:realm})
+  }
 })
 
-test('one trusted DNS name; no wildcard, URL, path, address or patch expression',()=>{
-  for(const host of ['*.test.dev','https://site.example','site.example/a','0.0.0.0','127.0.0.1','site.example:8443',"a' + ctx.x + '.dev",'bad.localhost','a..example'])
-    assert.throws(()=>configuration('custom-https',host))
-  assert.throws(()=>configuration('tailscale','host.example.org'))
-  assert.throws(()=>configuration('off','host.example.org'))
-  for(const [mode,host] of [['tailscale','mac.example.ts.net'],['custom-https','private.example.org']]){
-    assert.ok(patch(configuration(mode,host)).includes(`['${host}', ...ctx.webStartup.trustedHosts]`))
+test('no build can embed a local hostname through command-line arguments',()=>{
+  const build=fileURLToPath(new URL('../scripts/build.mjs',import.meta.url))
+  const result=spawnSync(process.execPath,[build,'custom-https','private.example.org'],{encoding:'utf8'})
+  assert.equal(result.status,1)
+  assert.match(result.stderr,/Unexpected build arguments/)
+})
+
+test('only a single private DNS authority is accepted',()=>{
+  for(const host of ['*.test.dev','https://site.example','site.example/a','0.0.0.0','127.0.0.1','site.example:8443',
+      "a' + ctx.x + '.dev",'bad.localhost','a..example','bad\n.example','Bad.example',null,'example.org.']) {
+    assert.equal(validHost('custom-https',host),false)
+    assert.deepEqual(policy({enabled:true,transport:'custom-https',hostname:host}).hosts,[])
+  }
+  assert.equal(validHost('tailscale','host.example.org'),false)
+  assert.equal(validHost('unknown','host.example.org'),false)
+})
+
+test('the release scanner rejects extra files and sensitive values without printing them',()=>{
+  assert.throws(()=>checkText('.env',''),/Unexpected package file/)
+  for (const bad of ['device.'+'sample.'+'ts.net','https://private.example.org','user'+'@'+'test.invalid',
+    '192.0.2.2','fd00::1','/Us'+'ers/test','privateKey: "'+'x'.repeat(25)+'"','?login='+'x'.repeat(10)]) {
+    assert.throws(()=>checkText('client.js',bad),err=>!err.message.includes(bad))
   }
 })

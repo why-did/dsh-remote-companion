@@ -1,13 +1,20 @@
-import {config} from '../config.js'
-import {startTailscale} from './tailscale.js'
-import {startNotifications} from './notifications.js'
-import {registerDesktopDevice} from './desktop-device.js'
+import {startCompanion} from './access.js'
+import {settings,policy} from './settings.js'
+import {refreshPolicy} from './refresh.js'
 
-export const inject = ['webServer', 'credentials']
+type Host = {
+  provide(name: string, value: ReturnType<typeof policy>): unknown
+  inject(deps: string[], setup: (scope: unknown) => void): unknown
+}
 
-export function apply(ctx: unknown) {
-  if (config.transport === 'off') return
-  registerDesktopDevice(ctx)
-  startNotifications(ctx, config.hostname)
-  if (config.transport === 'tailscale') startTailscale(ctx, config.hostname)
+export const name = 'dsh-remote-companion'
+
+export function apply(ctx: Host, config?: {access?: unknown}) {
+  const access=settings(config?.access)
+  ctx.provide('remoteCompanionAccess',policy(access))
+  const refresh=refreshPolicy(ctx,access)
+  ctx.inject(['webStartup','webServer','connection','remoteConnection','credentials'],scope=>{
+    refresh(scope)
+    startCompanion(ctx,scope,access)
+  })
 }

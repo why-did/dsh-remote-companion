@@ -1,8 +1,11 @@
 import {spawn, execFile} from 'node:child_process'
 import {localOrigin} from '../local-origin.js'
+import {detectedHostname,vacant as empty} from './settings.js'
 
 const cli = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
-function report(phase) { console.info('[remote-companion]',phase) }
+function desktop() {
+  return process.platform==='darwin' && process.execPath.includes('/DeepSeek Harness.app/')
+}
 
 function query(args, options) {
   return new Promise((resolve,reject)=>execFile(cli,args,options,(error,stdout)=>{
@@ -12,15 +15,28 @@ function query(args, options) {
   }))
 }
 
-export function startTailscale(ctx, hostname) {
+const options=signal=>({timeout:6000,maxBuffer:4194304,env:{...process.env,TAILSCALE_BE_CLI:'1'},encoding:'utf8',signal})
+
+export async function detectTailscale(signal,run) {
+  if (!run && !desktop()) return {error:'platform'}
+  const read=run??(args=>query(args,options(signal)))
+  try {
+    const hostname=detectedHostname(await read(['status','--json','--peers=false']))
+    if (!hostname) return {error:'signedOut'}
+    signal.throwIfAborted()
+    if (!empty(await read(['serve','status','--json']))) return {error:'occupied'}
+    return {hostname}
+  } catch { return {error:'unavailable'} }
+}
+
+export function startTailscale(ctx, hostname, report) {
   // DSH_PROFILE is supplied to tool shells, not necessarily to the Electron host.
-  if (process.platform !== 'darwin' || !process.execPath.includes('/DeepSeek Harness.app/')) return report('not Desktop')
+  if (!desktop()) return report('not Desktop')
   ctx.effect(() => {
-    const env = {...process.env, TAILSCALE_BE_CLI:'1'}
     const stop = serveLifecycle(hostname, {
       getOrigin: () => ctx.webServer.getOrigin(),
-      query: (args,signal) => query(args,{timeout:6000, maxBuffer:4194304, env, encoding:'utf8', signal}),
-      launch: args => spawn(cli,args,{stdio:'ignore',env}),
+      query: (args,signal) => query(args,options(signal)),
+      launch: args => spawn(cli,args,{stdio:'ignore',env:options().env}),
       fetch, setTimeout, clearTimeout, report
     })
     process.once('exit',stop)
@@ -45,7 +61,7 @@ export function serveLifecycle(hostname, io) {
     const routes = await io.query(['serve','status','--json'],signal)
     // Only an explicit empty object establishes vacancy. Never reset a route.
     if (signal.aborted) return false
-    if (!routes || typeof routes !== 'object' || Array.isArray(routes) || Object.keys(routes).length) {
+    if (!empty(routes)) {
       io.report('route occupied or unknown')
       return false
     }
@@ -60,7 +76,7 @@ export function serveLifecycle(hostname, io) {
       phase = 'tailscale'
       const state = await io.query(['status','--json','--peers=false'],signal)
       if (signal.aborted) return
-      if (state?.Self?.DNSName !== hostname+'.' || state.BackendState !== 'Running') return retry('not signed in')
+      if (detectedHostname(state)!==hostname) return retry('not signed in')
       phase = 'routes'
       if (!await vacant() || signal.aborted) return
       phase = 'login check'
@@ -74,6 +90,7 @@ export function serveLifecycle(hostname, io) {
       phase = 'starting'
       io.report(phase)
       child = io.launch(['serve','--https=443',origin])
+      child.once('spawn',()=>{if (!signal.aborted) io.report('started')})
       child.on('error',()=>io.report('Serve error'))
       child.once('close',()=>{
         child = undefined

@@ -1,1 +1,1 @@
-{"meta":{"title":"DSH 远程助手","description":"在桌面设置中配对浏览器。私有 HTTPS 和移动通知需要明确配置。批准配对会授予完整的所有者权限。"}}
+{"meta":{"title":"DSH 远程助手","description":"配对浏览器、管理设备，按需开启 Tailscale 或私有 HTTPS 及移动通知。远程访问默认关闭。配对授予完整的所有者权限。"}}

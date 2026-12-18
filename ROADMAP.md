@@ -63,7 +63,8 @@ Make it easy to leave the Mac running, see which agents need attention, and resp
 - [ ] Offer short-lived, one-use QR pairing with explicit owner confirmation. Show paired devices, connection state and last activity; support revocation and associated push cleanup.
 - [ ] Recover from Mac sleep, network changes and Desktop restarts. Verify the current port and route ownership before reconnecting. Never overwrite unrelated Serve or Funnel routes.
 - [ ] Detect skipped or incompatible plugins after DSH updates. Report the running version, affected component and safe recovery steps without bypassing compatibility checks.
-- [ ] Keep GitHub/local installation supported. Optional, low priority: consolidate into one npm bundle with runtime hostname detection, explicit opt-in, status controls and clean upgrade/removal tests. Publish only after a release review.
+- [x] Build one npm archive with runtime Tailscale detection, explicit opt-in and status controls. Keep local directory installation available.
+- [ ] Verify a clean Desktop install, restart, upgrade and removal with real devices. Review the exact archive and permissions before publishing.
 
 **Acceptance check:** Restart DSH with a different port, disconnect and reconnect Tailscale, and test an occupied route and incompatible plugin. The dashboard should either confirm recovery or identify the next corrective action.
 

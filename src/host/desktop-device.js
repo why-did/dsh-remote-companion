@@ -1,3 +1,8 @@
+export function desktopOwner(peer) {
+  return peer?.principal?.kind==='owner' && !!peer.id && peer.signal?.aborted===false &&
+    peer.ctx?.fiber?.parent?.fiber?.runtime?.name==='host-authentication-desktop'
+}
+
 // DSH rc.4's Desktop provider creates a fixed owner Peer but doesn't bind it
 // to Device Hub. Only consider the server-owned Peer passed after admission.
 // Browser cookies, headers, loopback addresses and client flags are not proof
@@ -7,10 +12,7 @@ export function registerDesktopDevice(ctx) {
     const hub=scope.deviceHub
     function observe(peer) {
       try {
-        if (peer?.principal?.kind!=='owner' || !peer.id || peer.signal.aborted) return
-        // createPeer() creates a child scope of the provider's Cordis context.
-        const provider=peer.ctx?.fiber?.parent?.fiber?.runtime
-        if (provider?.name!=='host-authentication-desktop' || hub.lookup(peer)) return
+        if (!desktopOwner(peer) || hub.lookup(peer)) return
         scope.effect(()=>hub.bind(peer,{id:peer.id,kind:'desktop',secure:false}),
           'Remote Companion Desktop presence')
       } catch {

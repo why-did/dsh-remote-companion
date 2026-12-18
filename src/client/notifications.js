@@ -1,7 +1,7 @@
-export function createPanel(require, hostname) {
+export function createPanel(require) {
     const {createElement:h,useState,useEffect}=require('react')
     const en={title:'Mobile notifications', intro:'Get alerts for finished tasks, failures, approvals and questions across your sessions.',
-      privacy:'Notifications contain only the event type. Your browser’s push provider handles delivery. Turning off remote access does not stop notifications.',
+      privacy:'Notifications contain only the event type. Turning off remote access pauses delivery. Signing out does not remove your subscription.',
       ios:'On iPhone, use Safari → Share → Add to Home Screen, then reopen DSH from its icon. Requires iOS 16.4 or later.',
       unsupported:'Web Push is unavailable in this browser. Try Chrome on Android or a Home Screen web app on iPhone.',
       blocked:'Allow notifications in your device or browser settings, then try again.', failed:'Could not update notifications. Check your connection and sign-in, then retry.',
@@ -9,7 +9,7 @@ export function createPanel(require, hostname) {
       retry:'Refresh',sending:'Working…',enable:'Enable on this device',disable:'Turn off on this device',cleanup:'Remove old browser subscription',test:'Send test',sent:'Test accepted by the push service. Check your notifications.',
       on:'On for this browser',off:'Off for this browser', count:'Subscribed browsers:',clear:'Stop alerts on all devices',confirm:'Confirm stop for all devices',cancel:'Cancel',
       mismatch:'This subscription uses an older key. Turn it off and enable again.',full:'Device limit reached. Stop old subscriptions first.'}
-    const zh={title:'移动通知',intro:'接收所有会话的完成、失败、审批和提问通知。',privacy:'仅发送事件类型，由浏览器推送服务投递。关闭远程访问不会停止推送。',
+    const zh={title:'移动通知',intro:'接收所有会话的完成、失败、审批和提问通知。',privacy:'仅发送事件类型。关闭远程访问会暂停推送。退出登录不会取消订阅。',
       ios:'iPhone 请在 Safari 中选择分享 → 添加到主屏幕，然后从图标重新打开。需要 iOS 16.4 或更高版本。',unsupported:'当前浏览器不支持推送。请使用安卓 Chrome 或 iPhone 主屏幕网页应用。',
       blocked:'请在系统或浏览器设置中允许通知后重试。',failed:'更新失败，请检查网络和登录状态后重试。',provider:'推送服务拒绝测试，请关闭后重新开启。',
       retry:'刷新',sending:'处理中…',enable:'在此设备上启用',disable:'关闭此设备通知',cleanup:'清除旧浏览器订阅',test:'发送测试',sent:'推送服务已接受测试，请查看通知。',on:'当前浏览器已开启',off:'当前浏览器未开启',count:'订阅浏览器数：',clear:'停止所有设备通知',confirm:'确认停止全部通知',cancel:'取消',mismatch:'订阅密钥已更换，请关闭后重新开启。',full:'已达到设备数量上限，请先取消旧订阅。'}
@@ -84,9 +84,17 @@ export function createPanel(require, hostname) {
         state?.count>0 && h('div',null,confirm?h('div',null,button('confirm',()=>run('clear')),button('cancel',()=>setConfirm(false))):button('clear',()=>setConfirm(true))))
     }
     return {inject:['slots','locale'],apply(ctx){
-      if (location.protocol!=='https:' || !hostname || location.host!==hostname) return
+      if (location.protocol!=='https:' || location.port) return
       ctx.effect(()=>ctx.locale.register('mobilePush',{en,zh}),'Mobile notification translations')
       const t=ctx.locale.bind('mobilePush')
-      ctx.slots.inject('settings.section',()=>ctx.slots.register({name:'settings.section',id:'mobile-push',order:26,label:()=>t('title')},()=>h(Panel,{t})))
+      ctx.effect(()=>{
+        let closed=false
+        // Only the active HTTPS origin has an authenticated management route.
+        void api('status').then(result=>{
+          if (closed || typeof result.enabled!=='boolean') return
+          ctx.slots.inject('settings.section',()=>ctx.slots.register({name:'settings.section',id:'mobile-push',order:26,label:()=>t('title')},()=>h(Panel,{t})))
+        }).catch(()=>{})
+        return ()=>{closed=true}
+      },'Check mobile notification availability')
     }}
 }
