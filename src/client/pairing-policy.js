@@ -1,4 +1,13 @@
 import {localOrigin} from '../local-origin.js'
+import {validHost} from '../host/settings.js'
+
+// The QR and the manual fallback share the same validated, credential-free origin.
+export function phoneAddress(access) {
+  if (access?.enabled !== true) return null
+  const {transport,phase,hostname} = access
+  if (phase !== (transport === 'tailscale' ? 'started' : 'custom')) return null
+  return validHost(transport,hostname) ? 'https://'+hostname : null
+}
 
 export function validCode(code) {
   return typeof code === 'string' && /^[A-HJ-NP-Z2-9]{8}$/.test(code)

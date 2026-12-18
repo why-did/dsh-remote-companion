@@ -1,4 +1,5 @@
 import {deviceRows,revokeDevice} from './device-policy.js'
+import {cleanName,nameLimit,readName,saveName} from './device-names.js'
 
 export const deviceLocales={
   en:{
@@ -10,6 +11,12 @@ export const deviceLocales={
     current:'This Mac', phone:'Mobile device', browser:'Browser', desktop:'Desktop', device:'Device',
     online:'Online', offline:'Offline', pairing:'Pairing', waiting:'Connecting', unknown:'Status unknown',
     recent:'Last sign-in', noTime:'Last sign-in unavailable',
+    match:'On your phone, open Settings → Mobile notifications to match the device ID.',
+    id:'Device ID', rename:'Rename', name:'Device name', save:'Save',
+    hint:'Only saved on this Mac. Clear the name to restore the default.',
+    nameSaved:'Name saved on this Mac.', nameRemoved:'Default name restored.',
+    nameFailed:'Desktop storage is unavailable. Could not save the name.',
+    invalidName:'Enter a single line of visible text or clear the name.',
     revoke:'Revoke pairing', confirm:'Confirm revocation', cancel:'Cancel', revoking:'Signing out…',
     impact:'This signs out the associated browser sessions. You’ll need to sign in again. Manage push notifications separately.',
     revoked:'Signed out. Reopen DSH on the device to pair again.',
@@ -29,6 +36,12 @@ export const deviceLocales={
     current:'本机', phone:'移动设备', browser:'浏览器', desktop:'桌面客户端', device:'设备',
     online:'在线', offline:'离线', pairing:'配对中', waiting:'连接中', unknown:'状态未知',
     recent:'上次登录', noTime:'无上次登录时间',
+    match:'在手机上打开“设置 → 移动通知”以核对设备 ID。',
+    id:'设备 ID', rename:'重命名', name:'设备名称', save:'保存',
+    hint:'名称仅保存在本机。清空名称可恢复默认值。',
+    nameSaved:'名称已保存在本机。', nameRemoved:'已恢复默认名称。',
+    nameFailed:'桌面端存储不可用，无法保存名称。',
+    invalidName:'请输入单行可见文字，或清空名称。',
     revoke:'撤销配对', confirm:'确认撤销', cancel:'取消', revoking:'正在退出登录…',
     impact:'相关浏览器会话将退出登录，需要重新登录才能访问。推送通知需要单独关闭。',
     revoked:'已退出登录。请在设备上重新打开 DSH 以再次配对。',
@@ -51,13 +64,17 @@ function label(row,t) {
   return [...new Set(details)].join(' · ') || t(kind)
 }
 
+function description(row,t) {
+  return [row.alias,label(row,t),row.shortId && t('id')+' '+row.shortId].filter(Boolean).join(' · ')
+}
+
 export function createDevices(React, control) {
   const {createElement:h,useState,useRef,useEffect}=React
   const button={...control,cursor:'pointer',padding:'6px 12px'}
   const danger={...button,color:'color-mix(in srgb, var(--dsw-alias-state-error-primary) 74%, var(--dsw-alias-label-primary))'}
   return function Devices({t,getHub,useResource,useRemoteAccess,setRevoking}) {
     const [revision,refresh]=useState(0)
-    const [confirm,setConfirm]=useState(null)
+    const [action,setAction]=useState(null)
     const [busy,setBusy]=useState(null)
     const [notice,setNotice]=useState(null)
     const pending=useRef(null)
@@ -66,29 +83,49 @@ export function createDevices(React, control) {
     const directory=useResource('dsh-resource://device-hub/devices?retry='+revision)
     const allowed=useRemoteAccess('deviceHub/requestLogout')
     const list=directory.status==='live'?directory.value:null
-    const rows=deviceRows(list)
-    const selected=allowed && rows?.find(row=>row.canRevoke && row.key===confirm)
+    const rows=deviceRows(list)?.map(row=>({...row,alias:readName(row)}))
+    const selected=allowed && action && rows?.find(row=>
+      row.canRevoke && row.key===action.key && row.alias===action.original)
     useEffect(()=>()=>pending.current?.abort(),[])
     useEffect(()=>{
-      if (confirm && !selected) {
-        setConfirm(null)
+      if (action && !selected) {
+        setAction(null)
         setNotice({outcome:'changed'})
         refreshButton.current?.focus()
       }
-    },[confirm,selected?.key])
+    },[action,selected?.key])
+
+    function begin(event,row,kind) {
+      trigger.current=event.currentTarget
+      setNotice(null)
+      setAction({key:row.key,kind,original:row.alias,draft:row.alias??''})
+    }
 
     function cancel() {
-      setConfirm(null)
+      setAction(null)
       trigger.current?.focus()
     }
 
+    function save(event,row) {
+      event.preventDefault()
+      if (action?.kind!=='rename' || selected?.key!==row.key) return
+      const outcome=saveName(row,action.original,action.draft)
+      if (outcome==='nameSaved' || outcome==='nameRemoved' || outcome==='changed') cancel()
+      setNotice({outcome})
+    }
+
     async function revoke(row) {
-      if (pending.current || !selected || selected.key!==row.key) return
+      if (pending.current || action?.kind!=='revoke' || selected?.key!==row.key) return
+      if (readName(row)!==action.original) {
+        cancel()
+        setNotice({outcome:'changed'})
+        return
+      }
       const controller=new AbortController()
       pending.current=controller
       setRevoking(true)
       setBusy(row.key)
-      setConfirm(null)
+      setAction(null)
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])
       let outcome='unconfirmed'
       try { outcome=await revokeDevice(getHub(),row.key,signal) }
@@ -98,39 +135,60 @@ export function createDevices(React, control) {
         if (!controller.signal.aborted) {
           setRevoking(false)
           setBusy(null)
-          setNotice({name:label(row,t),outcome})
+          setNotice({name:description(row,t),outcome})
           refresh(n=>n+1)
         }
       }
     }
 
     function device(row) {
-      const name=label(row,t)
+      const details=label(row,t)
+      const name=description(row,t)
       const login=Number.isFinite(row.lastLoginAt)?new Date(row.lastLoginAt):null
-      const asking=selected?.key===row.key
+      const active=selected?.key===row.key
+      const asking=active && action.kind==='revoke'
+      const editing=active && action.kind==='rename'
+      const invalid=editing && cleanName(action.draft)===null
       const online=row.status==='online'
-      return h('li',{key:row.key,style:{paddingBlock:14,borderTop:'1px solid var(--dsw-alias-border-l2)'}},
+      const escape=e=>{if(e.key==='Escape' && !e.nativeEvent?.isComposing){e.stopPropagation();cancel()}}
+      const manage=allowed && row.canRevoke
+      return h('li',{key:row.key,style:{paddingBlock:14,borderTop:'1px solid var(--dsw-alias-border-l2)',overflowWrap:'anywhere'}},
         h('div',{style:{...line,justifyContent:'space-between'}},
           h('div',{style:{minWidth:0,flex:'1 1 220px',overflowWrap:'anywhere'}},
             h('div',{style:line},
-              h('strong',null,name),
+              h('strong',{dir:'auto'},row.alias||details),
               h('span',{style:{...secondary,padding:'1px 8px',borderRadius:12,
                 background:online?'var(--dsw-alias-state-success-tertiary)':'var(--dsw-alias-interactive-bg-active)',
                 color:online?'color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-label-primary))':'var(--dsw-alias-label-secondary)'}},t(row.status)),
               row.current && h('span',{style:secondary},t('current'))),
+            row.shortId && h('div',{style:{...line,marginTop:4}},
+              row.alias && h('span',{style:secondary},details),
+              h('span',{style:secondary},t('id')),
+              h('code',{dir:'ltr',style:{fontWeight:600,letterSpacing:'0.06em',userSelect:'all'}},row.shortId)),
             h('div',{style:{...secondary,marginTop:4}},login && Number.isFinite(login.getTime())
               ? h('time',{dateTime:login.toISOString()},t('recent')+' · '+login.toLocaleString())
               : t('noTime'))),
-          allowed && row.canRevoke && h('button',{type:'button',style:button,disabled:!!busy,
-            'aria-expanded':asking,'aria-label':t('revoke')+' · '+name,onClick:event=>{
-              if (asking) return cancel()
-              trigger.current=event.currentTarget
-              setNotice(null)
-              setConfirm(row.key)
-            }},
-            t(busy===row.key?'revoking':'revoke'))),
+          manage && h('div',{style:line},
+            row.shortId && h('button',{type:'button',style:button,disabled:!!busy,
+              'aria-expanded':editing,'aria-label':t('rename')+' · '+name,onClick:event=>
+                editing?cancel():begin(event,row,'rename')},t('rename')),
+            h('button',{type:'button',style:button,disabled:!!busy || editing,
+              'aria-expanded':asking,'aria-label':t('revoke')+' · '+name,onClick:event=>
+                asking?cancel():begin(event,row,'revoke')},
+              t(busy===row.key?'revoking':'revoke')))),
+        editing && h('form',{style:{display:'grid',gap:8,marginTop:12},
+          'aria-label':t('rename')+' · '+name,onKeyDown:escape,onSubmit:event=>save(event,row)},
+          h('label',{style:{display:'grid',gap:4}},t('name'),
+            h('input',{style:{...control,minWidth:0},autoFocus:true,autoComplete:'off',maxLength:nameLimit,
+              dir:'auto',value:action.draft,placeholder:details,'aria-invalid':invalid,
+              onChange:e=>{setNotice(null);setAction({...action,draft:e.target.value})}})),
+          h('div',{style:secondary,role:'status'},t(invalid?'invalidName':'hint')),
+          h('div',{style:line},
+            h('button',{type:'submit',style:{...button,fontWeight:600},
+              disabled:invalid || action.draft.trim()===action.original},t('save')),
+            h('button',{type:'button',style:button,onClick:cancel},t('cancel')))),
         asking && h('div',{role:'group','aria-label':t('revoke')+' · '+name,
-          onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();cancel()}}},
+          onKeyDown:escape},
           h('p',null,h('strong',null,t('revoke')+' · '+name),h('br'),t('impact')),
           h('div',{style:line},
             h('button',{type:'button',style:button,autoFocus:true,onClick:cancel},t('cancel')),
@@ -141,8 +199,9 @@ export function createDevices(React, control) {
       h('div',{style:{...line,justifyContent:'space-between'}},
         h('strong',{style:{fontSize:'1.15em'}},t('paired')),
         h('button',{type:'button',style:button,ref:refreshButton,disabled:!!busy,onClick:()=>{
-          setConfirm(null);setNotice(null);refresh(n=>n+1)
+          setAction(null);setNotice(null);refresh(n=>n+1)
         }},t('refresh'))),
+      h('p',{style:secondary},t('match')),
       notice && h('p',{role:'status'},notice.name && h('strong',null,notice.name,' · '),t(notice.outcome)),
       !rows && h('p',{role:'status'},t(directory.status==='loading'?'loading':directory.status==='none'?'unavailable':'readFailed')),
       rows && (!allowed || !list.currentDeviceId) && h('p',{role:'status'},t('readOnly')),

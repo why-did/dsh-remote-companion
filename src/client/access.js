@@ -1,3 +1,5 @@
+import {phoneAddress} from './pairing-policy.js'
+
 export const accessLocales={
   en:{
     access:'Mobile access', heading:'Connect a phone', off:'Remote access is off.',
@@ -85,7 +87,7 @@ export function createAccess(React,control) {
     const pending=useRef(null)
     const custom=transport==='custom-https'
     const enabled=current?.enabled
-    const canPair=enabled && ['started','custom'].includes(current.phase)
+    const canPair=!!phoneAddress(current)
     const name=enabled?current.hostname:candidate
     async function run(action) {
       if (pending.current) return

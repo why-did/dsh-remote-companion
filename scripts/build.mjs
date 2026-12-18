@@ -28,7 +28,9 @@ const pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'))
 const lock=JSON.parse(await readFile(join(root,'package-lock.json'),'utf8'))
 const shared={absWorkingDir:root,bundle:true,target:'es2022',legalComments:'inline'}
 await build({...shared,entryPoints:['src/host/index.ts'],platform:'node',format:'esm',packages:'external',outfile:join(out,'host/index.js')})
-await build({...shared,entryPoints:['src/client/index.ts'],platform:'browser',format:'iife',outfile:join(out,'client.js')})
+const qrLicense=await readFile(new URL('../LICENSE',import.meta.resolve('uqr')),'utf8')
+await build({...shared,entryPoints:['src/client/index.ts'],platform:'browser',format:'iife',outfile:join(out,'client.js'),
+  banner:{js:'/*! uqr\n'+qrLicense.trim()+'\n*/'}})
 await copyFile(join(root,'src/worker/worker.js'),join(out,'worker/worker.js'))
 for (const path of ['LICENSE','README.md','locale/en.json','locale/zh.json','icon.svg']) await copyFile(join(root,path),join(out,path))
 await writeFile(join(out,'cordis.patch.yml'),patch)

@@ -1,7 +1,8 @@
 import {createDevices,deviceLocales} from './devices.js'
 import {createAccess,accessLocales,accessRequest} from './access.js'
 import {localOrigin} from '../local-origin.js'
-import {matchingRequest, validCode} from './pairing-policy.js'
+import {matchingRequest, phoneAddress, validCode} from './pairing-policy.js'
+import {createPhoneAddress} from './phone-qr.js'
 
 export function createPanel(require) {
     const React = require('react')
@@ -10,6 +11,8 @@ export function createPanel(require) {
       title: 'Remote Companion', local: 'Pair a browser on this Mac',
       open: 'Open this address in your browser on this Mac:', mobile:'Pair a phone over HTTPS',
       phone:'On your phone, open this private address in Safari or Chrome:', mac:'This Mac', back:'Back to mobile access',
+      scan:'Scan with your phone’s camera', qrLabel:'QR code for the private HTTPS address',
+      manual:'Open the link on your phone, or enter this address in Safari or Chrome.',
       next: 'Choose “Request to pair” in the browser. Keep that tab open and enter its eight-character code here.',
       warning: 'This grants full owner access to all sessions and tools. Only enter a code from your own browser. Never use a code someone sends you.',
       label: 'Pairing code', allow: 'Approve browser', busy: 'Checking…',
@@ -25,6 +28,8 @@ export function createPanel(require) {
     }
     const zh = {
       title:'远程助手',local:'配对本机浏览器',open:'在本机浏览器打开以下地址：',mobile:'通过 HTTPS 配对手机',phone:'在手机上，在浏览器中打开以下私有地址：',mac:'本机',back:'返回移动访问',
+      scan:'用手机相机扫描二维码',qrLabel:'私有 HTTPS 地址二维码',
+      manual:'在手机上打开扫码得到的链接，或在 Safari 或 Chrome 中输入以下地址。',
       next:'在浏览器中选择“请求配对”，保持标签页打开，在此输入八位配对码。',
       warning:'配对将授予所有会话和工具的所有者权限。仅使用自己浏览器中的配对码，不要输入他人提供的代码。',
       label:'配对码',allow:'批准浏览器',busy:'检查中…',missing:'没有匹配的请求，请检查设备、地址及配对码或重新请求。',
@@ -49,11 +54,12 @@ export function createPanel(require) {
       border:'1px solid color-mix(in srgb, currentColor 32%, transparent)', borderRadius:8}
     const Devices = createDevices(React,control)
     const Access = createAccess(React,control)
+    const PhoneAddress = createPhoneAddress(React,control)
     function Panel({t, getRemote, getHub, deviceText, accessText, useResource, useRemoteAccess}) {
       const [view, setView] = useState('access')
       const [current,setCurrent] = useState(null)
       const [saving,setSaving] = useState(false)
-      const hostname=current?.enabled && ['custom','started'].includes(current.phase)?current.hostname:null
+      const address = phoneAddress(current)
       const [revoking, setRevoking] = useState(false)
       const mobile = view==='pairPhone'
       const activeTab = mobile ? 'access' : view
@@ -79,7 +85,7 @@ export function createPanel(require) {
       }, [attempt, getRemote])
       const code = input.toUpperCase().replace(/[\s-]/g, '')
       const valid = validCode(code)
-      const ready = valid && status !== 'busy'
+      const ready = valid && status !== 'busy' && (!mobile || !!address)
       async function approve(event) {
         event.preventDefault()
         if (!ready || pending.current) return
@@ -93,12 +99,16 @@ export function createPanel(require) {
           if (!remote) { outcome = 'offline'; return }
           if (mobile) {
             const fresh=await accessRequest({action:'status'},signal)
-            if (!fresh.enabled || fresh.revision!==current.revision || fresh.hostname!==hostname ||
-                !['started','custom'].includes(fresh.phase)) { outcome='unavailable'; return }
+            if (phoneAddress(fresh)!==address || fresh.revision!==current.revision) {
+              // Retire the displayed QR as soon as its address or access session changes.
+              setCurrent(null)
+              outcome='unavailable'
+              return
+            }
           }
           const list = await remote.pairingRequests(signal)
           if (!list.ok) return
-          const id = matchingRequest(list.value.requests, {code, origin, mobile, hostname})
+          const id = matchingRequest(list.value.requests, {code, origin, mobile, hostname:current?.hostname})
           if (!id) { outcome = 'missing'; return }
           signal.throwIfAborted()
           const decision = await remote.decidePairing(id, 'allow', signal)
@@ -133,12 +143,14 @@ export function createPanel(require) {
       if (view==='paired') return section(useResource && useRemoteAccess
         ? h(Devices,{t:deviceText,getHub,useResource,useRemoteAccess,setRevoking})
         : h('p',{role:'status'},deviceText('unavailable')))
+      if (mobile && !address) return section(h('p',{role:'status'},accessText('changed')))
       if (!origin) return section(h('p',{role:'status'},t(issue),' · ',t('attempt'),' ',attempt+1),
         h('button',{type:'button',disabled:issue==='loading',style:{...control,cursor:'pointer'},onClick:()=>{setIssue('loading');retry(n=>n+1)}},t('retry')))
       return section(
         h('strong',{style:{fontSize:'1.15em'}},t(mobile?'mobile':'local')),
-        h('div',null,t(mobile?'phone':'open')),
-        h('code',{style:{...control,userSelect:'all',fontFamily:'monospace',overflowWrap:'anywhere'}},mobile?'https://'+hostname:origin),
+        mobile ? h(PhoneAddress,{address,t}) : h(React.Fragment,null,
+          h('div',null,t('open')),
+          h('code',{style:{...control,userSelect:'all',fontFamily:'monospace',overflowWrap:'anywhere'}},origin)),
         h('div',null,t('next')),h('strong',null,t('warning')),
         h('form',{onSubmit:approve,style:{display:'flex',gap:10,flexWrap:'wrap',alignItems:'end'}},
           h('label',{style:{display:'grid',gap:5}},t('label'),h('input',{value:input,autoComplete:'off',spellCheck:false,

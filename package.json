@@ -1,6 +1,6 @@
 {
   "name": "dsh-remote-companion",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.5",
   "license": "MIT",
   "description": "Pair a browser with DeepSeek Harness Desktop and receive private task alerts.",
   "private": true,
@@ -14,5 +14,11 @@
     "verify": "npm run check && npm test && npm run build && npm run check:package"
   },
   "dependencies": {"web-push": "4.0.0"},
-  "devDependencies": {"esbuild": "0.28.2", "typescript": "5.9.3", "@types/node": "24.19.5"}
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "typescript": "5.9.3",
+    "uqr": "0.1.3"
+  }
 }
